@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Qt.labs.folderlistmodel
 
 // One animated 1-bit sprite: the two frames (a/b) of `anim` for `form`,
 // tinted live with the theme's colors. If an animation's frames are not in
@@ -19,18 +20,29 @@ Item {
   property bool mirrored: false
 
   property int frame: 0
-  // The animation actually shown once fallbacks are applied.
-  property string resolvedAnim: anim
+  // The animation actually shown once fallbacks are applied. Checked against
+  // the files in assets/sprites/ before loading, so a sprite that isn't drawn
+  // yet never logs a "Cannot open" warning. Until the folder is read, idle.
+  readonly property string resolvedAnim: {
+    if (spriteFiles.status !== FolderListModel.Ready) return "idle"
+    if (hasAnim(anim)) return anim
+    if (hasAnim(fallbackAnim)) return fallbackAnim
+    return "idle"
+  }
+
+  function hasAnim(a) {
+    return spriteFiles.indexOf(Qt.resolvedUrl("assets/sprites/" + form + "_" + a + "_a.png")) >= 0
+  }
 
   function restart() {
-    resolvedAnim = anim
     frame = 0
   }
 
-  function applyFallback() {
-    if (image.status !== Image.Error) return
-    if (resolvedAnim !== fallbackAnim) resolvedAnim = fallbackAnim
-    else if (resolvedAnim !== "idle") resolvedAnim = "idle"
+  FolderListModel {
+    id: spriteFiles
+    folder: Qt.resolvedUrl("assets/sprites/")
+    nameFilters: ["*.png"]
+    showDirs: false
   }
 
   onAnimChanged: restart()
@@ -47,10 +59,6 @@ Item {
     fillMode: Image.PreserveAspectFit
     mirror: root.mirrored
     visible: false
-
-    // Deferred: writing resolvedAnim during the source evaluation that
-    // triggered the status change would be a binding loop.
-    onStatusChanged: if (status === Image.Error) Qt.callLater(root.applyFallback)
   }
 
   MultiEffect {
